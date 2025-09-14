@@ -1,0 +1,40 @@
+{
+  "instructions": [
+    {
+      "id": "summarize",
+      "title": "Summarize Text",
+      "prompt": "Please provide a concise summary of the following text, highlighting the key points and main ideas:\n\n{text}",
+      "description": "Creates a brief summary of any text"
+    },
+    {
+      "id": "explain",
+      "title": "Explain in Simple Terms",
+      "prompt": "Please explain the following text in simple, easy-to-understand language:\n\n{text}",
+      "description": "Breaks down complex text into simple explanations"
+    },
+    {
+      "id": "analyze",
+      "title": "Deep Analysis",
+      "prompt": "Please provide a comprehensive analysis of the following text, including:\n1. Main themes and arguments\n2. Key insights\n3. Potential implications\n4. Questions to consider\n\nText to analyze:\n{text}",
+      "description": "Provides detailed analysis and insights"
+    },
+    {
+      "id": "translate",
+      "title": "Translate to French",
+      "prompt": "Please translate the following text to French:\n\n{text}",
+      "description": "Translates text to French"
+    },
+    {
+      "id": "improve",
+      "title": "Improve Writing",
+      "prompt": "Please improve the following text by:\n1. Enhancing clarity and flow\n2. Fixing grammar and style issues\n3. Making it more engaging\n4. Keeping the original meaning\n\nText to improve:\n{text}",
+      "description": "Enhances and improves writing quality"
+    },
+    {
+      "id": "custom_1757869025",
+      "title": "test",
+      "description": "test",
+      "prompt": "please just say test"
+    }
+  ]
+}

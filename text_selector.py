@@ -27,7 +27,9 @@ class TextSelectorApp:
     def __init__(self):
         self.client = None
         self.config_file = "config.json"
+        self.instructions_file = "instructions.json"
         self.load_config()
+        self.load_instructions()
         self.setup_openai()
         self.popup_window = None
         self.shutdown_timer = None
@@ -67,6 +69,29 @@ class TextSelectorApp:
                 json.dump(self.config, f, indent=2)
         except Exception as e:
             logging.error(f"Error saving config: {e}")
+    
+    def save_instructions(self):
+        """Save instructions to file"""
+        try:
+            with open(self.instructions_file, 'w') as f:
+                json.dump(self.instructions, f, indent=2)
+            logging.debug("Instructions saved successfully")
+        except Exception as e:
+            logging.error(f"Error saving instructions: {e}")
+    
+    def load_instructions(self):
+        """Load presaved instructions from file"""
+        try:
+            if os.path.exists(self.instructions_file):
+                with open(self.instructions_file, 'r') as f:
+                    self.instructions = json.load(f)
+                logging.debug(f"Loaded {len(self.instructions.get('instructions', []))} presaved instructions")
+            else:
+                self.instructions = {"instructions": []}
+                logging.debug("No instructions file found, using empty list")
+        except Exception as e:
+            logging.error(f"Error loading instructions: {e}")
+            self.instructions = {"instructions": []}
     
     def setup_openai(self):
         """Initialize OpenAI client with correct API format"""
@@ -192,7 +217,7 @@ class TextSelectorApp:
         self.popup_window.rowconfigure(0, weight=1)
         main_frame.columnconfigure(1, weight=1)
         main_frame.rowconfigure(2, weight=1)
-        main_frame.rowconfigure(4, weight=1)
+        main_frame.rowconfigure(6, weight=1)
         
         # Text selection buttons
         ttk.Label(main_frame, text="Select Text:", font=('Arial', 12, 'bold')).grid(row=0, column=0, columnspan=2, sticky=tk.W, pady=(0, 10))
@@ -210,33 +235,259 @@ class TextSelectorApp:
         self.text_display = scrolledtext.ScrolledText(main_frame, height=8, wrap=tk.WORD)
         self.text_display.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
         
+        # Presaved instructions section
+        instructions_frame = ttk.LabelFrame(main_frame, text="Presaved Instructions", padding="5")
+        instructions_frame.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        instructions_frame.columnconfigure(1, weight=1)
+        instructions_frame.columnconfigure(2, weight=0)
+        instructions_frame.columnconfigure(3, weight=0)
+        
+        ttk.Label(instructions_frame, text="Select:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        
+        self.instruction_var = tk.StringVar(value="")
+        self.instruction_combo = ttk.Combobox(instructions_frame, textvariable=self.instruction_var, state="readonly")
+        self.instruction_combo.grid(row=0, column=1, sticky=(tk.W, tk.E), padx=(0, 5))
+        self.instruction_combo.bind('<<ComboboxSelected>>', self.on_instruction_selected)
+        
+        ttk.Button(instructions_frame, text="Use Selected", command=self.use_selected_instruction).grid(row=0, column=2, padx=(5, 0))
+        ttk.Button(instructions_frame, text="Manage", command=self.manage_instructions).grid(row=0, column=3, padx=(5, 0))
+        
+        # Populate the combo box
+        self.update_instruction_combo()
+        
         # Additional input area
-        ttk.Label(main_frame, text="Additional Instructions (optional):", font=('Arial', 10, 'bold')).grid(row=3, column=0, sticky=tk.W, pady=(0, 5))
+        ttk.Label(main_frame, text="Additional Instructions (optional):", font=('Arial', 10, 'bold')).grid(row=4, column=0, sticky=tk.W, pady=(0, 5))
         
         self.additional_input = scrolledtext.ScrolledText(main_frame, height=3, wrap=tk.WORD)
-        self.additional_input.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        self.additional_input.grid(row=4, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
         
         # Send to ChatGPT button
         send_frame = ttk.Frame(main_frame)
-        send_frame.grid(row=4, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        send_frame.grid(row=5, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
         
         ttk.Button(send_frame, text="Send to ChatGPT", command=self.send_to_chatgpt, style='Accent.TButton').pack(side=tk.LEFT, padx=(0, 10))
         ttk.Button(send_frame, text="Configure API Key", command=self.configure_api_key).pack(side=tk.LEFT)
         
         # Response area
-        ttk.Label(main_frame, text="ChatGPT Response:", font=('Arial', 10, 'bold')).grid(row=5, column=0, sticky=tk.W, pady=(0, 5))
+        ttk.Label(main_frame, text="ChatGPT Response:", font=('Arial', 10, 'bold')).grid(row=6, column=0, sticky=tk.W, pady=(0, 5))
         
         self.response_display = scrolledtext.ScrolledText(main_frame, height=10, wrap=tk.WORD, state=tk.DISABLED)
-        self.response_display.grid(row=5, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S))
+        self.response_display.grid(row=6, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S))
         
         # Status bar
         self.status_var = tk.StringVar()
         self.status_var.set("Ready")
         status_bar = ttk.Label(main_frame, textvariable=self.status_var, relief=tk.SUNKEN, anchor=tk.W)
-        status_bar.grid(row=6, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(10, 0))
+        status_bar.grid(row=7, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(10, 0))
         
         # Bind close event
         self.popup_window.protocol("WM_DELETE_WINDOW", self.close_popup)
+    
+    def update_instruction_combo(self):
+        """Update the instruction combo box with available instructions"""
+        instruction_titles = [""] + [instr["title"] for instr in self.instructions.get("instructions", [])]
+        self.instruction_combo['values'] = instruction_titles
+    
+    def on_instruction_selected(self, event=None):
+        """Handle instruction selection from combo box"""
+        selected_title = self.instruction_var.get()
+        if selected_title:
+            self.status_var.set(f"Selected: {selected_title}")
+        else:
+            self.status_var.set("Ready")
+    
+    def use_selected_instruction(self):
+        """Use the selected instruction as additional instructions"""
+        selected_title = self.instruction_var.get()
+        if not selected_title:
+            messagebox.showwarning("No Selection", "Please select an instruction first.")
+            return
+        
+        # Find the selected instruction
+        for instr in self.instructions.get("instructions", []):
+            if instr["title"] == selected_title:
+                # Clear additional input and add the instruction prompt
+                self.additional_input.delete(1.0, tk.END)
+                self.additional_input.insert(1.0, instr["prompt"].replace("{text}", "[Selected Text]"))
+                self.status_var.set(f"Applied instruction: {selected_title}")
+                break
+    
+    def manage_instructions(self):
+        """Open instruction management window"""
+        manage_window = tk.Toplevel(self.popup_window)
+        manage_window.title("Manage Instructions")
+        manage_window.geometry("700x500")
+        manage_window.attributes('-topmost', True)
+        
+        # Main frame
+        main_frame = ttk.Frame(manage_window, padding="10")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # Title
+        ttk.Label(main_frame, text="Instruction Management", font=('Arial', 14, 'bold')).pack(pady=(0, 10))
+        
+        # Instructions list
+        list_frame = ttk.LabelFrame(main_frame, text="Existing Instructions", padding="5")
+        list_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
+        
+        # Create listbox with scrollbar
+        list_container = ttk.Frame(list_frame)
+        list_container.pack(fill=tk.BOTH, expand=True)
+        
+        scrollbar = ttk.Scrollbar(list_container)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        
+        self.instruction_listbox = tk.Listbox(list_container, yscrollcommand=scrollbar.set)
+        self.instruction_listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scrollbar.config(command=self.instruction_listbox.yview)
+        
+        self.refresh_instruction_list()
+        
+        # Buttons frame
+        button_frame = ttk.Frame(main_frame)
+        button_frame.pack(fill=tk.X, pady=(0, 10))
+        
+        ttk.Button(button_frame, text="Add New", command=lambda: self.add_edit_instruction(manage_window)).pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Button(button_frame, text="Edit Selected", command=lambda: self.edit_selected_instruction(manage_window)).pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Button(button_frame, text="Delete Selected", command=self.delete_selected_instruction).pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Button(button_frame, text="Close", command=manage_window.destroy).pack(side=tk.RIGHT)
+    
+    def refresh_instruction_list(self):
+        """Refresh the instruction listbox"""
+        self.instruction_listbox.delete(0, tk.END)
+        for instr in self.instructions.get("instructions", []):
+            display_text = f"{instr['title']} - {instr.get('description', 'No description')}"
+            self.instruction_listbox.insert(tk.END, display_text)
+    
+    def add_edit_instruction(self, parent_window, instruction=None, index=None):
+        """Add or edit an instruction"""
+        edit_window = tk.Toplevel(parent_window)
+        edit_window.title("Add/Edit Instruction")
+        edit_window.geometry("600x500")
+        edit_window.attributes('-topmost', True)
+        
+        # Main frame
+        main_frame = ttk.Frame(edit_window, padding="10")
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # Title
+        title_text = "Edit Instruction" if instruction else "Add New Instruction"
+        ttk.Label(main_frame, text=title_text, font=('Arial', 12, 'bold')).pack(pady=(0, 15))
+        
+        # Form fields
+        # Title field
+        ttk.Label(main_frame, text="Title:").pack(anchor=tk.W)
+        title_entry = ttk.Entry(main_frame, width=60)
+        title_entry.pack(fill=tk.X, pady=(0, 10))
+        
+        # Description field
+        ttk.Label(main_frame, text="Description:").pack(anchor=tk.W)
+        desc_entry = ttk.Entry(main_frame, width=60)
+        desc_entry.pack(fill=tk.X, pady=(0, 10))
+        
+        # Prompt field
+        ttk.Label(main_frame, text="Prompt Template (use {text} as placeholder):").pack(anchor=tk.W)
+        prompt_frame = ttk.Frame(main_frame)
+        prompt_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 15))
+        
+        prompt_scrollbar = ttk.Scrollbar(prompt_frame)
+        prompt_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        
+        prompt_text = tk.Text(prompt_frame, height=12, wrap=tk.WORD, yscrollcommand=prompt_scrollbar.set)
+        prompt_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        prompt_scrollbar.config(command=prompt_text.yview)
+        
+        # Pre-fill if editing
+        if instruction:
+            title_entry.insert(0, instruction.get("title", ""))
+            desc_entry.insert(0, instruction.get("description", ""))
+            prompt_text.insert("1.0", instruction.get("prompt", ""))
+        
+        def save_instruction():
+            title = title_entry.get().strip()
+            description = desc_entry.get().strip()
+            prompt = prompt_text.get("1.0", tk.END).strip()
+            
+            if not title:
+                messagebox.showerror("Error", "Title is required!")
+                return
+            
+            if not prompt:
+                messagebox.showerror("Error", "Prompt is required!")
+                return
+            
+            if "{text}" not in prompt:
+                result = messagebox.askyesno("Warning", 
+                    "Prompt doesn't contain {text} placeholder. This means the selected text won't be included. Continue anyway?")
+                if not result:
+                    return
+            
+            # Create instruction object
+            new_instruction = {
+                "id": instruction.get("id", f"custom_{int(time.time())}") if instruction else f"custom_{int(time.time())}",
+                "title": title,
+                "description": description,
+                "prompt": prompt
+            }
+            
+            instructions_list = self.instructions.get("instructions", [])
+            
+            if instruction and index is not None:
+                # Edit existing
+                instructions_list[index] = new_instruction
+            else:
+                # Add new
+                instructions_list.append(new_instruction)
+            
+            self.instructions["instructions"] = instructions_list
+            self.save_instructions()
+            self.update_instruction_combo()
+            self.refresh_instruction_list()
+            
+            messagebox.showinfo("Success", "Instruction saved successfully!")
+            edit_window.destroy()
+        
+        # Buttons
+        button_frame = ttk.Frame(main_frame)
+        button_frame.pack(fill=tk.X)
+        
+        ttk.Button(button_frame, text="Save", command=save_instruction).pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Button(button_frame, text="Cancel", command=edit_window.destroy).pack(side=tk.LEFT)
+    
+    def edit_selected_instruction(self, parent_window):
+        """Edit the selected instruction"""
+        selection = self.instruction_listbox.curselection()
+        if not selection:
+            messagebox.showwarning("Warning", "Please select an instruction to edit!")
+            return
+        
+        index = selection[0]
+        instructions_list = self.instructions.get("instructions", [])
+        if index < len(instructions_list):
+            instruction = instructions_list[index]
+            self.add_edit_instruction(parent_window, instruction, index)
+    
+    def delete_selected_instruction(self):
+        """Delete the selected instruction"""
+        selection = self.instruction_listbox.curselection()
+        if not selection:
+            messagebox.showwarning("Warning", "Please select an instruction to delete!")
+            return
+        
+        index = selection[0]
+        instructions_list = self.instructions.get("instructions", [])
+        if index < len(instructions_list):
+            instruction = instructions_list[index]
+            result = messagebox.askyesno("Confirm Delete", 
+                f"Are you sure you want to delete '{instruction['title']}'?")
+            
+            if result:
+                del instructions_list[index]
+                self.instructions["instructions"] = instructions_list
+                self.save_instructions()
+                self.update_instruction_combo()
+                self.refresh_instruction_list()
+                messagebox.showinfo("Success", "Instruction deleted successfully!")
     
     def load_selected_text(self):
         """Load currently selected text into the display"""
@@ -327,7 +578,11 @@ class TextSelectorApp:
         
         # Prepare the prompt
         if additional_instructions:
-            prompt = f"{additional_instructions}\n\nText to analyze:\n{text_content}"
+            # Check if it's a presaved instruction template that needs text substitution
+            if "{text}" in additional_instructions:
+                prompt = additional_instructions.replace("{text}", text_content)
+            else:
+                prompt = f"{additional_instructions}\n\nText to analyze:\n{text_content}"
         else:
             prompt = self.config["prompt_template"].format(text=text_content)
         
